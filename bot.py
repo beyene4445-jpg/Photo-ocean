@@ -32,7 +32,7 @@ PORT = int(os.environ.get("PORT", 8080))
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 AMHARIC_FONT_PATH = os.path.join(BASE_DIR, "amharic.ttf")
-ENGLISH_FONT_PATH = os.path.join(BASE_DIR, "arialbd.ttf")
+ENGLISH_FONT_PATH = AMHARIC_FONT_PATH
 
 
 # =====================================================
