@@ -132,9 +132,7 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
 
     text_subtitle = "ለእግዚአብሔር"
 
-    text_reference = "EXODUS 28:36"
-
-    text_english = "HOLINESS TO THE LORD"
+    text_reference = "ዘጸአት 28:36"
 
     # -------------------------------------------------
     # E. FONT LOADING
@@ -154,7 +152,7 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
         )
 
     font_brand = load_font(
-        ENGLISH_FONT_PATH, 43
+        ENGLISH_FONT_PATH, 35
     )
 
     font_title = load_font(
@@ -166,12 +164,9 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
     )
 
     font_reference = load_font(
-        ENGLISH_FONT_PATH, 37
+        AMHARIC_FONT_PATH, 30
     )
 
-    font_english = load_font(
-        ENGLISH_FONT_PATH, 28
-    )
 
     # -------------------------------------------------
     # F. CENTERED TEXT FUNCTION
@@ -231,16 +226,7 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
     )
 
     # -------------------------------------------------
-    # J. ENGLISH TRANSLATION
-    # -------------------------------------------------
-
-    centered_text(
-        text_english,
-        1100,
-        font_english,
-        (255, 255, 255),
-        1
-    )
+    #
 
     # -------------------------------------------------
     # K. BIBLE REFERENCE
