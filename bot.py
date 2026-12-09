@@ -126,15 +126,15 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
     # D. TEXT CONTENT
     # -------------------------------------------------
 
+    text_brand = "DURH FELLOWSHIP"
+
     text_title = "ቅድስና"
 
     text_subtitle = "ለእግዚአብሔር"
 
+    text_reference = "EXODUS 28:36"
+
     text_english = "HOLINESS TO THE LORD"
-
-    text_reference = "Exodus 28:36"
-
-    text_brand = "DURH Fellowship"
 
     # -------------------------------------------------
     # E. FONT LOADING
@@ -197,56 +197,49 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
         )
 
     # -------------------------------------------------
-    # G. FELLOWSHIP BRANDING
-    # -------------------------------------------------
-
-    centered_text(
-        text_brand,
-        720,
-        font_brand,
-        (255, 255, 255),
-        2
-    )
-
-    # Decorative line
-    draw.line(
-        (350, 760, 730, 760),
-        fill=(255, 215, 150),
-        width=3
-    )
-
-    # -------------------------------------------------
-    # H. MAIN AMHARIC TITLE
+    # G. MAIN AMHARIC TITLE
     # -------------------------------------------------
 
     centered_text(
         text_title,
-        865,
+        790,
         font_title,
         (255, 255, 255),
         4
     )
 
     # -------------------------------------------------
-    # I. AMHARIC SUBTITLE
+    # H. AMHARIC SUBTITLE
     # -------------------------------------------------
 
     centered_text(
         text_subtitle,
-        1020,
+        950,
         font_subtitle,
         (255, 220, 140),
         3
     )
 
     # -------------------------------------------------
-    # J. DECORATIVE SEPARATOR
+    # I. DECORATIVE SEPARATOR
     # -------------------------------------------------
 
     draw.line(
-        (300, 1110, 780, 1110),
+        (300, 1050, 780, 1050),
         fill=(255, 220, 140),
         width=3
+    )
+
+    # -------------------------------------------------
+    # J. ENGLISH TRANSLATION
+    # -------------------------------------------------
+
+    centered_text(
+        text_english,
+        1100,
+        font_english,
+        (255, 255, 255),
+        1
     )
 
     # -------------------------------------------------
@@ -255,22 +248,22 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
 
     centered_text(
         text_reference,
-        1160,
+        1170,
         font_reference,
         (255, 255, 255),
         1
     )
 
     # -------------------------------------------------
-    # L. ENGLISH TRANSLATION
+    # L. FELLOWSHIP BRANDING (LAST)
     # -------------------------------------------------
 
     centered_text(
-        text_english,
-        1215,
-        font_english,
+        text_brand,
+        1280,
+        font_brand,
         (255, 255, 255),
-        1
+        2
     )
 
     # -------------------------------------------------
@@ -355,9 +348,9 @@ async def handle_photo(
             photo=result,
             caption=(
                 "🙏 ቅድስና ለእግዚአብሔር\n\n"
-                "📖 Exodus 28:36\n"
-                "✝️ DURH Fellowship\n\n"
-                "HOLINESS TO THE LORD"
+                "HOLINESS TO THE LORD\n"
+                "📖 Exodus 28:36\n\n"
+                "✝️ DURH Fellowship"
             )
         )
 
