@@ -1,6 +1,7 @@
 
 import os
 import logging
+import sqlite3
 from io import BytesIO
 
 from PIL import (
@@ -29,10 +30,18 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN")
 WEBHOOK_URL = os.environ.get("WEBHOOK_URL")
 PORT = int(os.environ.get("PORT", 8080))
 
+ADMIN_ID = 6120164042
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 AMHARIC_FONT_PATH = os.path.join(BASE_DIR, "amharic.ttf")
 ENGLISH_FONT_PATH = AMHARIC_FONT_PATH
+
+# Set DATABASE_PATH=/var/data/durh_stats.db on Render
+DB_PATH = os.environ.get(
+    "DATABASE_PATH",
+    os.path.join(BASE_DIR, "durh_stats.db")
+)
 
 
 # =====================================================
@@ -48,27 +57,192 @@ logger = logging.getLogger(__name__)
 
 
 # =====================================================
-# 3. POSTER DESIGN FUNCTION
+# 3. DATABASE AND STATISTICS
+# =====================================================
+
+def get_db_connection():
+
+    folder = os.path.dirname(DB_PATH)
+
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+
+    return sqlite3.connect(DB_PATH)
+
+
+def init_database():
+
+    with get_db_connection() as conn:
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                user_id INTEGER PRIMARY KEY,
+                username TEXT,
+                first_name TEXT,
+                first_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                generations INTEGER DEFAULT 0
+            )
+        """)
+
+    logger.info("Statistics database initialized.")
+
+
+def record_user(user):
+
+    if not user:
+        return
+
+    with get_db_connection() as conn:
+
+        conn.execute("""
+            INSERT INTO users (
+                user_id,
+                username,
+                first_name
+            )
+            VALUES (?, ?, ?)
+
+            ON CONFLICT(user_id)
+            DO UPDATE SET
+                username = excluded.username,
+                first_name = excluded.first_name,
+                last_seen = CURRENT_TIMESTAMP
+        """, (
+            user.id,
+            user.username,
+            user.first_name
+        ))
+
+
+def record_generation(user):
+
+    if not user:
+        return
+
+    with get_db_connection() as conn:
+
+        conn.execute("""
+            INSERT INTO users (
+                user_id,
+                username,
+                first_name,
+                generations
+            )
+            VALUES (?, ?, ?, 1)
+
+            ON CONFLICT(user_id)
+            DO UPDATE SET
+                username = excluded.username,
+                first_name = excluded.first_name,
+                last_seen = CURRENT_TIMESTAMP,
+                generations = generations + 1
+        """, (
+            user.id,
+            user.username,
+            user.first_name
+        ))
+
+
+# =====================================================
+# 4. ADMIN STATISTICS COMMAND
+# =====================================================
+
+async def stats_command(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    user = update.effective_user
+
+    # Only the administrator can access statistics
+    if not user or user.id != ADMIN_ID:
+
+        await update.message.reply_text(
+            "⛔ Access denied.\n"
+            "This command is restricted to the administrator."
+        )
+
+        return
+
+    with get_db_connection() as conn:
+
+        cursor = conn.cursor()
+
+        cursor.execute(
+            "SELECT COUNT(*) FROM users"
+        )
+        total_users = cursor.fetchone()[0]
+
+        cursor.execute(
+            "SELECT COALESCE(SUM(generations), 0) FROM users"
+        )
+        total_posters = cursor.fetchone()[0]
+
+        cursor.execute("""
+            SELECT COUNT(*)
+            FROM users
+            WHERE generations > 0
+        """)
+        active_creators = cursor.fetchone()[0]
+
+        cursor.execute("""
+            SELECT user_id, username, first_name, generations
+            FROM users
+            ORDER BY generations DESC
+            LIMIT 10
+        """)
+        top_users = cursor.fetchall()
+
+    message = (
+        "📊 DURH FELLOWSHIP BOT\n"
+        "━━━━━━━━━━━━━━━━━━\n\n"
+        f"👥 Total Users: {total_users}\n"
+        f"🎨 Total Posters Generated: {total_posters}\n"
+        f"✅ Active Creators: {active_creators}\n\n"
+        "🏆 TOP 10 POSTER CREATORS\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+    )
+
+    if top_users:
+
+        for index, row in enumerate(top_users, start=1):
+
+            user_id, username, first_name, generations = row
+
+            display_name = first_name or username or str(user_id)
+
+            message += (
+                f"\n{index}. {display_name}"
+                f"\n   🎨 Posters: {generations}"
+            )
+
+    else:
+
+        message += "\nNo posters generated yet."
+
+    message += (
+        "\n\n━━━━━━━━━━━━━━━━━━\n"
+        "⚙️ Powered by Halaale Tech"
+    )
+
+    await update.message.reply_text(message)
+
+
+# =====================================================
+# 5. POSTER DESIGN FUNCTION
 # =====================================================
 
 def add_text_to_image(image_bytes: bytes) -> BytesIO:
 
-    # Poster dimensions
     W = 1080
     H = 1350
 
-    # -------------------------------------------------
-    # A. OPEN ORIGINAL PHOTO
-    # -------------------------------------------------
-
-    original = Image.open(
-        BytesIO(image_bytes)
-    )
+    original = Image.open(BytesIO(image_bytes))
 
     original = ImageOps.exif_transpose(original)
     original = original.convert("RGB")
 
-    # Resize and crop photograph
     img = ImageOps.fit(
         original,
         (W, H),
@@ -76,19 +250,11 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
         centering=(0.5, 0.38)
     )
 
-    # -------------------------------------------------
-    # B. BLACK AND WHITE EFFECT
-    # -------------------------------------------------
-
     img = ImageOps.grayscale(img).convert("RGB")
 
     img = ImageEnhance.Contrast(img).enhance(1.15)
 
     img = ImageEnhance.Brightness(img).enhance(0.96)
-
-    # -------------------------------------------------
-    # C. CREATE RED GRADIENT
-    # -------------------------------------------------
 
     gradient = Image.new(
         "RGBA",
@@ -114,7 +280,6 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
             fill=(220, 0, 25, alpha)
         )
 
-    # Combine gradient with photograph
     img = Image.alpha_composite(
         img.convert("RGBA"),
         gradient
@@ -122,21 +287,10 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
 
     draw = ImageDraw.Draw(img)
 
-    # -------------------------------------------------
-    # D. TEXT CONTENT
-    # -------------------------------------------------
-
     text_brand = "DURH FELLOWSHIP"
-
     text_title = "ቅድስና"
-
     text_subtitle = "ለእግዚአብሔር"
-
     text_reference = "ዘጸአት 28:36"
-
-    # -------------------------------------------------
-    # E. FONT LOADING
-    # -------------------------------------------------
 
     def load_font(path, size):
 
@@ -146,31 +300,12 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
                 f"Font file missing: {path}"
             )
 
-        return ImageFont.truetype(
-            path,
-            size
-        )
+        return ImageFont.truetype(path, size)
 
-    font_brand = load_font(
-        ENGLISH_FONT_PATH, 35
-    )
-
-    font_title = load_font(
-        AMHARIC_FONT_PATH, 180
-    )
-
-    font_subtitle = load_font(
-        AMHARIC_FONT_PATH, 100
-    )
-
-    font_reference = load_font(
-        AMHARIC_FONT_PATH, 30
-    )
-
-
-    # -------------------------------------------------
-    # F. CENTERED TEXT FUNCTION
-    # -------------------------------------------------
+    font_brand = load_font(ENGLISH_FONT_PATH, 35)
+    font_title = load_font(AMHARIC_FONT_PATH, 180)
+    font_subtitle = load_font(AMHARIC_FONT_PATH, 100)
+    font_reference = load_font(AMHARIC_FONT_PATH, 30)
 
     def centered_text(
         text,
@@ -191,10 +326,7 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
             stroke_fill=stroke_fill
         )
 
-    # -------------------------------------------------
-    # G. MAIN AMHARIC TITLE
-    # -------------------------------------------------
-
+    # Main Amharic title
     centered_text(
         text_title,
         790,
@@ -203,10 +335,7 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
         4
     )
 
-    # -------------------------------------------------
-    # H. AMHARIC SUBTITLE
-    # -------------------------------------------------
-
+    # Amharic subtitle
     centered_text(
         text_subtitle,
         950,
@@ -215,23 +344,14 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
         3
     )
 
-    # -------------------------------------------------
-    # I. DECORATIVE SEPARATOR
-    # -------------------------------------------------
-
+    # Decorative separator
     draw.line(
         (300, 1050, 780, 1050),
         fill=(255, 220, 140),
         width=3
     )
 
-    # -------------------------------------------------
-    #
-
-    # -------------------------------------------------
-    # K. BIBLE REFERENCE
-    # -------------------------------------------------
-
+    # Bible reference
     centered_text(
         text_reference,
         1170,
@@ -240,10 +360,7 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
         1
     )
 
-    # -------------------------------------------------
-    # L. FELLOWSHIP BRANDING (LAST)
-    # -------------------------------------------------
-
+    # Fellowship branding
     centered_text(
         text_brand,
         1280,
@@ -251,10 +368,6 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
         (255, 255, 255),
         2
     )
-
-    # -------------------------------------------------
-    # M. EXPORT FINAL POSTER
-    # -------------------------------------------------
 
     output = BytesIO()
 
@@ -273,13 +386,17 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
 
 
 # =====================================================
-# 4. START COMMAND
+# 6. START COMMAND
 # =====================================================
 
 async def start(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE
 ):
+
+    user = update.effective_user
+
+    record_user(user)
 
     await update.message.reply_text(
 
@@ -299,7 +416,7 @@ async def start(
 
 
 # =====================================================
-# 5. PHOTO PROCESSING
+# 7. PHOTO PROCESSING
 # =====================================================
 
 async def handle_photo(
@@ -308,23 +425,22 @@ async def handle_photo(
 ):
 
     msg = update.message
+    user = update.effective_user
 
     try:
 
-        # Get highest-resolution photo
+        record_user(user)
+
         photo = msg.photo[-1]
 
-        # Download photograph
         telegram_file = await photo.get_file()
 
         image_data = await telegram_file.download_as_bytearray()
 
-        # Inform user
         status = await msg.reply_text(
             "⏳ Creating your DURH Fellowship poster..."
         )
 
-        # Generate poster
         result = add_text_to_image(
             bytes(image_data)
         )
@@ -340,11 +456,14 @@ async def handle_photo(
             )
         )
 
-        # Remove processing message
+        # Count only after successful delivery
+        record_generation(user)
+
         await status.delete()
 
         logger.info(
-            "Poster successfully created and sent."
+            "Poster successfully created and sent for user %s",
+            user.id
         )
 
     except Exception as e:
@@ -361,13 +480,18 @@ async def handle_photo(
 
 
 # =====================================================
-# 6. HANDLE NON-PHOTO MESSAGES
+# 8. HANDLE NON-PHOTO MESSAGES
 # =====================================================
 
 async def handle_other_messages(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE
 ):
+
+    user = update.effective_user
+
+    if user:
+        record_user(user)
 
     await update.message.reply_text(
         "📸 Please upload a photograph to create "
@@ -377,7 +501,7 @@ async def handle_other_messages(
 
 
 # =====================================================
-# 7. MAIN BOT APPLICATION
+# 9. MAIN BOT APPLICATION
 # =====================================================
 
 def main():
@@ -394,7 +518,9 @@ def main():
             "WEBHOOK_URL environment variable is missing!"
         )
 
-    # Create Telegram application
+    # Initialize statistics database
+    init_database()
+
     app = (
         Application.builder()
         .token(BOT_TOKEN)
@@ -404,6 +530,10 @@ def main():
     # Register handlers
     app.add_handler(
         CommandHandler("start", start)
+    )
+
+    app.add_handler(
+        CommandHandler("stats", stats_command)
     )
 
     app.add_handler(
@@ -420,7 +550,6 @@ def main():
         )
     )
 
-    # Start webhook
     logger.info(
         "DURH Fellowship Bot is starting..."
     )
@@ -442,7 +571,7 @@ def main():
 
 
 # =====================================================
-# 8. RUN BOT
+# 10. RUN BOT
 # =====================================================
 
 if __name__ == "__main__":
