@@ -130,9 +130,9 @@ def add_text_to_image(image_bytes: bytes) -> BytesIO:
 
     text_subtitle = "ለእግዚአብሔር"
 
-    text_reference = "EXODUS 28:36"
-
     text_english = "HOLINESS TO THE LORD"
+
+    text_reference = "Exodus 28:36"
 
     text_brand = "DURH Fellowship"
 
